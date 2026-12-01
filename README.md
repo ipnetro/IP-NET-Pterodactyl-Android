@@ -54,7 +54,7 @@ Read the [privacy notice](PRIVACY.md) and [security instructions](SECURITY.md).
 
 Download the official APK from [GitHub Releases](https://github.com/ipnetro/IP-NET-Pterodactyl-Android/releases). The current published version is **1.0.2**.
 
-Version 1.0.2 is signed as a Release build. The app stores the Client API key encrypted on the phone and reconnects when reopened. Later updates signed with the same key can be installed over the existing app without uninstalling it.
+The current [release-signing instructions](RELEASE_SIGNING.md) state that the published 1.0.2 APK was built as a Debug APK with a runner-generated signing key. That key is not stable, so installing a future Release over it may fail. Verify the APK signature and configure the permanent signing key before publishing an update. Installing the first permanent Release may require uninstalling the Debug app, which deletes local app data. The app stores the Client API key encrypted on the phone and reconnects when reopened.
 
 ### Build and release
 
@@ -66,7 +66,7 @@ Build the Debug version locally:
 gradle :app:assembleDebug
 ```
 
-GitHub Actions builds the source when project changes are made and provides a Debug APK as a temporary artifact. A signed Release APK is published using a Git tag in the form `vMAJOR.MINOR.PATCH`. Before the first Release tag, configure the permanent signing key by following the [signing instructions](RELEASE_SIGNING.md). Do not upload the keystore or passwords to the repository.
+GitHub Actions builds source changes and provides a Debug APK as a temporary artifact. The current [signing instructions](RELEASE_SIGNING.md) say the permanent Release signing key must be configured before publishing a signed Release from a tag in the form `vMAJOR.MINOR.PATCH`. Do not upload the keystore or passwords to the repository.
 
 ### License
 
@@ -137,7 +137,7 @@ Consultă [nota de confidențialitate](PRIVACY.md) și [instrucțiunile de secur
 
 Descarcă APK-ul oficial din [GitHub Releases](https://github.com/ipnetro/IP-NET-Pterodactyl-Android/releases). Versiunea publicată în prezent este **1.0.2**.
 
-Versiunea 1.0.2 este semnată Release. Aplicația păstrează cheia Client API criptată pe telefon și se reconectează la redeschidere. Actualizările publicate ulterior cu aceeași semnătură se instalează peste aplicație, fără dezinstalare.
+Conform [instrucțiunilor actuale de semnare](RELEASE_SIGNING.md), APK-ul 1.0.2 publicat a fost construit Debug cu o cheie generată temporar de runner. Acea cheie nu este stabilă, iar instalarea unei versiuni Release viitoare peste APK poate eșua. Verifică semnătura APK-ului și configurează cheia permanentă înainte de următoarea publicare. Instalarea primului Release cu cheia permanentă poate necesita dezinstalarea aplicației Debug, ceea ce șterge datele locale. Aplicația păstrează cheia Client API criptată pe telefon și se reconectează la redeschidere.
 
 ### Compilare și publicare
 
@@ -149,7 +149,7 @@ Compilează local varianta Debug:
 gradle :app:assembleDebug
 ```
 
-GitHub Actions compilează sursa la schimbările proiectului și oferă un APK Debug ca artefact temporar. Publicarea unui APK Release semnat se face printr-un tag Git de forma `vMAJOR.MINOR.PATCH`. Înainte de primul tag Release, configurează cheia permanentă urmând [instrucțiunile de semnare](RELEASE_SIGNING.md). Nu încărca keystore-ul sau parolele în repository.
+GitHub Actions compilează sursa și oferă un APK Debug ca artefact temporar. Conform [instrucțiunilor actuale de semnare](RELEASE_SIGNING.md), cheia permanentă trebuie configurată înainte de publicarea unui APK Release semnat printr-un tag Git de forma `vMAJOR.MINOR.PATCH`. Nu încărca keystore-ul sau parolele în repository.
 
 ### Licență
 
