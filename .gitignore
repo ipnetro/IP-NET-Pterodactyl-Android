@@ -18,3 +18,6 @@ Thumbs.db
 *.jks
 *.keystore
 *.p12
+
+# Generated from app/src/main/ipnet_logo.b64 at build time
+app/src/main/res/drawable-nodpi/ipnet_logo.png
