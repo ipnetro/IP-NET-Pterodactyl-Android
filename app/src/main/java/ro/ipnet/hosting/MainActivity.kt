@@ -373,6 +373,12 @@ private fun IpNetApp() {
                 ) {
                 Spacer(Modifier.height(4.dp))
                 if (!connected) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ipnet_banner),
+                        contentDescription = "IP-NET Hosting",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(bottom = 12.dp)
+                    )
                     Text("Conectare la panou", color = Red, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Text("https://ptero.ip-net.ro", color = Muted)

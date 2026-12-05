@@ -3,11 +3,11 @@
     <application
         android:allowBackup="false"
         android:label="IP-NET Hosting"
-        android:icon="@drawable/ipnet_logo"
-        android:roundIcon="@drawable/ipnet_logo"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.IpNetHosting">
         <activity
             android:name=".MainActivity"
             android:exported="true">
