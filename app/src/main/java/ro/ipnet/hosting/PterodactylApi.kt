@@ -141,10 +141,20 @@ class PterodactylApi(private val apiKey: String) {
         )
     }
 
+    /** Re-authenticates an open console socket with a fresh token before the old one expires. */
+    fun reauthenticateConsole(webSocket: WebSocket, token: String) {
+        val auth = JsonObject().apply {
+            addProperty("event", "auth")
+            add("args", com.google.gson.JsonArray().apply { add(token) })
+        }
+        webSocket.send(auth.toString())
+    }
+
     fun connectConsole(
         credentials: ConsoleCredentials,
         onLine: (String) -> Unit,
-        onClosed: (String) -> Unit
+        onClosed: (String) -> Unit,
+        onTokenExpiring: (WebSocket) -> Unit = { onLine("[Sesiunea consolei expiră]") }
     ): WebSocket {
         val wsClient = client.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).pingInterval(25, TimeUnit.SECONDS).build()
         val request = Request.Builder()
@@ -152,6 +162,9 @@ class PterodactylApi(private val apiKey: String) {
             .header("Origin", baseUrl)
             .build()
         return wsClient.newWebSocket(request, object : WebSocketListener() {
+            @Volatile
+            private var authenticated = false
+
             override fun onOpen(webSocket: WebSocket, response: okhttp3.Response) {
                 val auth = JsonObject().apply {
                     addProperty("event", "auth")
@@ -166,7 +179,9 @@ class PterodactylApi(private val apiKey: String) {
                 runCatching {
                     val event = JsonParser.parseString(text).asJsonObject
                     when (event.get("event")?.asString) {
-                        "auth success" -> {
+                        "auth success" -> if (!authenticated) {
+                            // Only the first auth loads the log history; later ones are token refreshes.
+                            authenticated = true
                             onLine("[Consolă conectată]")
                             webSocket.send(JsonObject().apply {
                                 addProperty("event", "send logs")
@@ -183,7 +198,7 @@ class PterodactylApi(private val apiKey: String) {
                         "status" -> event.getAsJsonArray("args")?.firstOrNull()?.let {
                             onLine("[Stare: ${it.asString}]")
                         }
-                        "token expiring" -> onLine("[Sesiunea consolei expiră]")
+                        "token expiring", "token expired" -> onTokenExpiring(webSocket)
                     }
                 }.onFailure { onLine(text) }
             }
@@ -352,7 +367,27 @@ class PterodactylApi(private val apiKey: String) {
     }
 
     suspend fun setScheduleActive(identifier: String, scheduleId: String, active: Boolean) {
-        val body = JsonObject().apply { addProperty("is_active", active) }
+        // The panel validates the update like a create request: name and every cron
+        // field are required, so send the current schedule back with only is_active changed.
+        val current = JsonParser.parseString(
+            request(serverPath(identifier, "schedules/$scheduleId"))
+        ).asJsonObject.getAsJsonObject("attributes")
+            ?: throw IllegalStateException("Panoul nu a returnat datele programării.")
+        val cron = current.getAsJsonObject("cron")
+            ?: throw IllegalStateException("Panoul nu a returnat expresia cron a programării.")
+        fun field(source: JsonObject, key: String): String =
+            source.get(key)?.takeUnless { it.isJsonNull }?.asString
+                ?: throw IllegalStateException("Programarea nu are câmpul „$key”.")
+        val body = JsonObject().apply {
+            addProperty("name", field(current, "name"))
+            addProperty("minute", field(cron, "minute"))
+            addProperty("hour", field(cron, "hour"))
+            addProperty("day_of_month", field(cron, "day_of_month"))
+            addProperty("month", field(cron, "month"))
+            addProperty("day_of_week", field(cron, "day_of_week"))
+            addProperty("only_when_online", current.get("only_when_online")?.takeUnless { it.isJsonNull }?.asBoolean ?: false)
+            addProperty("is_active", active)
+        }
         request(serverPath(identifier, "schedules/$scheduleId"), "POST", body.toString())
     }
 

@@ -152,7 +152,7 @@ private val roToEnglish = mapOf(
     "COMANDĂ" to "COMMAND",
     "Actualizare automată la 5 secunde" to "Automatic refresh every 5 seconds."
 )
-private val englishToRo = roToEnglish.entries.associate { it.value to it.key }
+private val englishToRo = roToEnglish.entries.associate { it.value to it.key } + ("My Servers" to "Serverele mele")
 private fun localized(text: String): String {
     if (appEnglish.value) {
         roToEnglish[text]?.let { return it }
@@ -311,13 +311,28 @@ private fun IpNetApp() {
     DisposableEffect(consoleServer, api) {
         val job = if (consoleServer != null && api != null) scope.launch {
             consoleLines.clear()
+            val client = api!!
+            val identifier = consoleServer!!.identifier
             try {
-                val credentials = api!!.consoleCredentials(consoleServer!!.identifier)
-                consoleSocket = api!!.connectConsole(credentials, { line ->
+                val credentials = client.consoleCredentials(identifier)
+                consoleSocket = client.connectConsole(credentials, { line ->
                     scope.launch { consoleLines.add(line); if (consoleLines.size > 400) consoleLines.removeAt(0) }
                 }, { message ->
                     scope.launch { consoleLines.add(message) }
+                }, { socket ->
+                    // Wings tokens are short-lived: fetch a new one so the console keeps working.
+                    scope.launch {
+                        try {
+                            client.reauthenticateConsole(socket, client.consoleCredentials(identifier).token)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            consoleLines.add("Eroare: ${e.message ?: "conectare eșuată"}")
+                        }
+                    }
                 })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 consoleLines.add("Eroare: ${e.message ?: "conectare eșuată"}")
             }
@@ -550,14 +565,7 @@ private fun IpNetApp() {
                                                     val path = if (fileDirectory == "/") "/${target.name}" else "$fileDirectory/${target.name}"
                                                     val url = client.signedFileDownload(selected.identifier, path)
                                                     val fileName = path.substringAfterLast('/').ifBlank { "download" }
-                                                    val download = DownloadManager.Request(Uri.parse(url))
-                                                        .setTitle(fileName)
-                                                        .setDescription("Descărcare din IP-NET Hosting")
-                                                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                                        .setAllowedOverMetered(true)
-                                                        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                                                    download.allowScanningByMediaScanner()
-                                                    context.getSystemService(DownloadManager::class.java).enqueue(download)
+                                                    enqueueDownload(context, url, fileName, "Descărcare din IP-NET Hosting")
                                                     Toast.makeText(context, "Descărcarea a început: $fileName", Toast.LENGTH_SHORT).show()
                                                 }.onFailure { filesError = it.message ?: "Descărcarea nu a putut fi pornită." }
                                             }
@@ -568,8 +576,11 @@ private fun IpNetApp() {
                                         val client = api
                                         val newName = renameValue.trim()
                                         if (selected != null && client != null && newName.isNotBlank() && newName != target.name) scope.launch {
-                                            runCatching { client.renameFile(selected.identifier, fileDirectory, target.name, newName) }
-                                                .onSuccess { serverFiles = client.listFiles(selected.identifier, fileDirectory); filesError = "Element redenumit." }
+                                            runCatching {
+                                                client.renameFile(selected.identifier, fileDirectory, target.name, newName)
+                                                client.listFiles(selected.identifier, fileDirectory)
+                                            }
+                                                .onSuccess { serverFiles = it; filesError = "Element redenumit." }
                                                 .onFailure { filesError = it.message ?: "Redenumirea a eșuat." }
                                             fileActionTarget = null
                                         }
@@ -579,8 +590,11 @@ private fun IpNetApp() {
                                             val selected = filesServer
                                             val client = api
                                             if (selected != null && client != null) scope.launch {
-                                                runCatching { client.decompressFile(selected.identifier, fileDirectory, target.name) }
-                                                    .onSuccess { serverFiles = client.listFiles(selected.identifier, fileDirectory); filesError = "Arhiva a fost extrasă." }
+                                                runCatching {
+                                                    client.decompressFile(selected.identifier, fileDirectory, target.name)
+                                                    client.listFiles(selected.identifier, fileDirectory)
+                                                }
+                                                    .onSuccess { serverFiles = it; filesError = "Arhiva a fost extrasă." }
                                                     .onFailure { filesError = it.message ?: "Extragerea arhivei a eșuat." }
                                                 fileActionTarget = null
                                             }
@@ -591,8 +605,11 @@ private fun IpNetApp() {
                                             val selected = filesServer
                                             val client = api
                                             if (selected != null && client != null) scope.launch {
-                                                runCatching { client.compressFiles(selected.identifier, fileDirectory, listOf(target.name)) }
-                                                    .onSuccess { serverFiles = client.listFiles(selected.identifier, fileDirectory); filesError = "Arhivarea a fost solicitată." }
+                                                runCatching {
+                                                    client.compressFiles(selected.identifier, fileDirectory, listOf(target.name))
+                                                    client.listFiles(selected.identifier, fileDirectory)
+                                                }
+                                                    .onSuccess { serverFiles = it; filesError = "Arhivarea a fost solicitată." }
                                                     .onFailure { filesError = it.message ?: "Arhivarea a eșuat." }
                                                 fileActionTarget = null
                                             }
@@ -654,8 +671,11 @@ private fun IpNetApp() {
                                     val client = api
                                     val name = folderName.trim()
                                     if (selected != null && client != null && name.isNotBlank()) scope.launch {
-                                        runCatching { client.createFolder(selected.identifier, fileDirectory, name) }
-                                            .onSuccess { filesError = null; serverFiles = client.listFiles(selected.identifier, fileDirectory) }
+                                        runCatching {
+                                            client.createFolder(selected.identifier, fileDirectory, name)
+                                            client.listFiles(selected.identifier, fileDirectory)
+                                        }
+                                            .onSuccess { filesError = null; serverFiles = it }
                                             .onFailure { filesError = it.message ?: "Crearea dosarului a eșuat." }
                                         folderName = ""
                                         folderDialog = false
@@ -1104,14 +1124,7 @@ private fun ManagementDialog(server: GameServer, api: PterodactylApi, initialSec
                                             runCatching {
                                                 val url = api.signedBackupDownload(server.identifier, id)
                                                 val fileName = "backup-$id.tar.gz"
-                                                val download = DownloadManager.Request(Uri.parse(url))
-                                                    .setTitle(fileName)
-                                                    .setDescription("Descărcare backup din IP-NET Hosting")
-                                                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                                                    .setAllowedOverMetered(true)
-                                                    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                                                download.allowScanningByMediaScanner()
-                                                context.getSystemService(DownloadManager::class.java).enqueue(download)
+                                                enqueueDownload(context, url, fileName, "Descărcare backup din IP-NET Hosting")
                                                 Toast.makeText(context, "Descărcarea backup-ului a început.", Toast.LENGTH_SHORT).show()
                                             }.onFailure { message = it.message ?: "Descărcarea backup-ului a eșuat." }
                                         }
@@ -1326,4 +1339,22 @@ private fun formatFileSize(bytes: Long): String = when {
     bytes >= 1024L * 1024L -> "%.1f MB".format(bytes / (1024.0 * 1024.0))
     bytes >= 1024L -> "%.1f KB".format(bytes / 1024.0)
     else -> "$bytes B"
+}
+
+/**
+ * Android 8 and 9 need WRITE_EXTERNAL_STORAGE for DownloadManager to write to the public
+ * Downloads folder, which this app does not request. Use the app's own Downloads folder there.
+ */
+private fun enqueueDownload(context: android.content.Context, url: String, fileName: String, description: String) {
+    val download = DownloadManager.Request(Uri.parse(url))
+        .setTitle(fileName)
+        .setDescription(description)
+        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+        .setAllowedOverMetered(true)
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        download.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+    } else {
+        download.setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
+    }
+    context.getSystemService(DownloadManager::class.java).enqueue(download)
 }
